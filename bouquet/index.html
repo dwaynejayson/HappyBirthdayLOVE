@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<!--
+  Para kay Renzcel
+  3D point-cloud bouquet: depth-sorted, per-petal lighting, cursor interaction.
+-->
+<html lang="tl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>para sayo renzcel</title>
+<style>
+:root{--bg1:#2b0d3d;--bg2:#06020b;--ink:#ffe3f1;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;background:var(--bg2);overflow:hidden}
+body{background:radial-gradient(ellipse at 50% 40%,var(--bg1),var(--bg2) 72%);color:var(--ink);touch-action:none;font-family:'Palatino Linotype',Palatino,Georgia,serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;cursor:none}
+.t{position:fixed;left:0;right:0;bottom:calc(26px + env(safe-area-inset-bottom,0px));text-align:center;pointer-events:none}
+.t b{display:block;font-size:clamp(26px,5vw,44px);font-weight:400;font-style:italic;letter-spacing:.05em;text-shadow:0 0 22px #ff4f9a,0 0 3px #fff4}
+.t small{display:block;margin-top:6px;opacity:.5;font-size:12px;letter-spacing:.06em}
+.m{position:fixed;top:calc(16px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:10px;padding:9px 18px;border-radius:999px;border:1px solid #ffc8e2aa;background:#2b0d3dcc;color:var(--ink);font:italic 14px 'Palatino Linotype',Palatino,Georgia,serif;letter-spacing:.04em;cursor:pointer;box-shadow:0 0 18px #ff4f9a55;touch-action:manipulation}
+.m i{font-style:normal;display:inline-block}
+.m.on i{animation:bob 1s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-3px) rotate(-12deg)}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<button class="m" id="mus" type="button"><i>♪</i><span>Sining — Dionela</span></button>
+<audio id="aud" src="Dionela - sining (Lyrics) ft. Jay R.mp3" loop preload="none"></audio>
+<div class="t"><b>para sayo renzcel</b><small>igalaw ang mouse · i-drag para umikot · i-click para sumabog</small></div>
+<script>
+(() => {
+'use strict';
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W, H;
+const resize = () => { const d = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+  cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); };
+addEventListener('resize', resize); resize();
+
+/* ---------- vector helpers ---------- */
+const rnd = (a, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
+const nrm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0]/l, v[1]/l, v[2]/l]; };
+const crs = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+const mad = (p, d, k) => [p[0]+d[0]*k, p[1]+d[1]*k, p[2]+d[2]*k];
+const comb = (...t) => t.reduce((o, [v, k]) => [o[0]+v[0]*k, o[1]+v[1]*k, o[2]+v[2]*k], [0, 0, 0]);
+const basis = a => { const h = Math.abs(a[1]) < .9 ? [0,1,0] : [1,0,0], u = nrm(crs(h, a)); return [u, crs(a, u)]; };
+
+/* ---------- geometry: every point carries colour + surface normal ---------- */
+const P = [];
+const add = (p, h, s, l, n, sz = 1) => P.push({
+  x: p[0], y: p[1], z: p[2], h, s, l, sz,
+  n: n || nrm([p[0], 0, p[2]]),
+  ph: rnd(6.28), ox: 0, oy: 0, vx: 0, vy: 0, g: 0, sx: 0, sy: 0, d: 0, px: 0, py: 0, pz: 0 });
+
+// [petals, opening angle(deg), length, width, curl, cup] per layer, inner -> outer
+const KINDS = {
+  rose:  { R: .30, B: 260, L: [[3,10,.5,.38,-.15,1],[4,20,.65,.42,-.1,1],[5,32,.8,.46,0,.9],[6,45,.95,.5,.2,.8],[7,58,1.1,.52,.45,.7]] },
+  tulip: { R: .27, B: 330, L: [[3,8,1.8,.55,.5,1],[3,14,1.9,.6,.55,1]] },
+  daisy: { R: .38, B: 170, L: [[16,78,1,.16,-.25,.2],[16,68,.95,.15,-.2,.2]] },
+  peony: { R: .32, B: 240, L: [[8,25,.7,.3,.1,.8],[10,45,.9,.35,.3,.7],[12,65,1.05,.37,.5,.6]] }
+};
+
+function flower(c, a, hue, kind) {
+  const [u, v] = basis(a), K = KINDS[kind];
+  let off = rnd(6.28);
+  for (const [cnt, ph, lf, wf, cv, cp] of K.L) {
+    const len = K.R * lf, wid = K.R * wf; off += rnd(.4, 1.2);
+    for (let i = 0; i < cnt; i++) {
+      const az = off + i * 6.283 / cnt + rnd(-.12, .12);
+      const e = comb([u, Math.cos(az)], [v, Math.sin(az)]), f = crs(a, e), p0 = ph * Math.PI / 180 + rnd(-.06, .06);
+      for (let j = 0, n = Math.round(K.B / cnt); j < n; j++) {
+        const s = Math.sqrt(Math.random()), w = rnd(-1, 1), phi = p0 + cv * s;
+        const wd = wid * Math.pow(Math.max(0, Math.sin(Math.PI * s * .92 + .25)), .8);
+        const rr = len * s * Math.sin(phi) - cp * w * w * wd * .3, hh = len * s * Math.cos(phi) + cp * w * w * wd * .5;
+        // surface tangents -> normal (this is what makes shading rotate with the flower)
+        const ts = comb([e, len * (Math.sin(phi) + s * cv * Math.cos(phi))], [a, len * (Math.cos(phi) - s * cv * Math.sin(phi))]);
+        const tw = comb([f, wd], [e, -.6 * cp * w * wd], [a, cp * w * wd]);
+        const edge = Math.abs(w) > .88;
+        add(comb([c, 1], [a, hh], [e, rr], [f, w * wd]), hue + rnd(-6, 6) + s * 8, edge ? 95 : 85,
+            24 + 36 * s + (edge ? 8 : 0), nrm(crs(ts, tw)), 1.15);
+      }
+    }
+  }
+  if (kind === 'daisy') for (let i = 0; i < 170; i++) {            // sunflower-style seed head
+    const r = K.R * .3 * Math.sqrt(i / 170), th = i * 2.4, hh = .05 + .07 * (1 - r / (K.R * .3));
+    add(comb([c, 1], [u, Math.cos(th) * r], [v, Math.sin(th) * r], [a, hh]), 26 + rnd(-6, 6), 85, 20 + rnd(14), a);
+  }
+}
+
+const NECK = [0, -1.2, 0], N = 12, GOLD = Math.PI * (3 - Math.sqrt(5));
+const HUES = [345, 0, 285, 48, 25, 330, 350, 300, 48, 10, 320, 340], ORDER = ['rose', 'peony', 'tulip', 'daisy'];
+for (let i = 0; i < N; i++) {
+  const el = 52 * Math.sqrt(i / (N - 1)) * Math.PI / 180, az = i * GOLD;
+  const d = [Math.sin(el) * Math.cos(az), Math.cos(el), Math.sin(el) * Math.sin(az)];
+  const c = mad(NECK, d, rnd(1.75, 2.0));
+  flower(c, d, HUES[i], ORDER[i % 4]);
+  for (let k = 0; k < 46; k++) {                                  // stem
+    const t = k / 45, p = [c[0] + (NECK[0]-c[0]) * t, c[1] + (NECK[1]-c[1]) * t, c[2] + (NECK[2]-c[2]) * t];
+    p[0] += Math.sin(t * 3.14) * .05 * Math.sin(i); add(p, 125, 60, 30);
+  }
+  for (const bt of [.5, .7]) {                                    // leaves
+    const bp = [c[0] + (NECK[0]-c[0]) * bt, c[1] + (NECK[1]-c[1]) * bt, c[2] + (NECK[2]-c[2]) * bt];
+    const a2 = az + (bt > .6 ? 1.2 : -1.2), side = nrm([Math.cos(a2), .5, Math.sin(a2)]), perp = nrm(crs(side, d)), ln = crs(side, perp);
+    for (let k = 0; k < 44; k++) { const t = Math.random(), w = Math.sin(t * Math.PI) * .12 * rnd(-1, 1);
+      add(mad(mad(bp, side, t * .55), perp, w), [110, 130, 145][k % 3], 65, 24 + 24 * t, ln, 1.1); }
+  }
+}
+for (let i = 0; i < 40; i++) {                                    // baby's breath
+  const el = rnd(.15, .95), az = rnd(6.28), d = [Math.sin(el)*Math.cos(az), Math.cos(el), Math.sin(el)*Math.sin(az)], c = mad(NECK, d, rnd(1.6, 2.2));
+  for (let k = 0; k < 5; k++) add([c[0]+rnd(-.05,.05), c[1]+rnd(-.05,.05), c[2]+rnd(-.05,.05)], 0, 0, 92, null, .7);
+}
+for (let i = 0; i < 1100; i++) {                                  // wrapping paper
+  const y = rnd(-1.2, -.1), t = (y + 1.2) / 1.1, th = rnd(6.283), r = (.05 + .62 * t) * (1 + .08 * Math.sin(7 * th));
+  add([Math.cos(th) * r, y, Math.sin(th) * r], 335 + rnd(-8, 8), 70, 38 + 22 * Math.abs(Math.sin(th * 3)), null, 1.2);
+}
+for (let i = 0; i < 130; i++) { const th = rnd(6.283); add([Math.cos(th) * .44, -.55 + rnd(-.02, .02), Math.sin(th) * .44], 45, 90, 58); }
+for (const s of [-1, 1]) for (let i = 0; i < 50; i++) { const th = rnd(6.283);
+  add([s * (.17 + .12 * Math.cos(th)), -.55 + .1 * Math.sin(th), .46 + rnd(-.02, .02)], 45, 90, 60, [0, 0, -1]); }
+
+/* ---------- music ---------- */
+(() => {
+  const b = document.getElementById('mus'), a = document.getElementById('aud'), lbl = b.querySelector('span');
+  const link = 'https://www.youtube.com/results?search_query=' + encodeURIComponent('Sining Dionela Jay R');
+  b.addEventListener('pointerdown', e => e.stopPropagation());
+  b.addEventListener('click', () => {
+    if (!a.paused) { a.pause(); b.classList.remove('on'); lbl.textContent = 'Sining — Dionela'; return; }
+    a.play().then(() => { b.classList.add('on'); lbl.textContent = 'Sining — Dionela (playing)'; })
+      .catch(() => { window.open(link, '_blank', 'noopener'); });   // no song.mp3 next to this file -> open the song instead
+  });
+})();
+
+/* ---------- interaction ---------- */
+let ang = 0, tilt = .24, vel = .008, drag = false, lx = 0, mx = -999, my = -999, T = 0;
+const sparks = [], waves = [];
+cv.addEventListener('pointermove', e => {
+  if (drag) { vel = (e.clientX - lx) * .0012; ang += (e.clientX - lx) * .006; }
+  lx = e.clientX;
+  const n = Math.min(4, 1 + (Math.hypot(e.clientX - mx, e.clientY - my) / 14 | 0));
+  if (mx > -900) for (let i = 0; i < n; i++) sparks.push({ x: e.clientX, y: e.clientY, vx: rnd(-1, 1), vy: rnd(-1.6, .2), l: 1, h: rnd(300, 360) });
+  mx = e.clientX; my = e.clientY;
+});
+cv.addEventListener('pointerdown', e => {
+  drag = true; lx = mx = e.clientX; my = e.clientY; waves.push({ x: e.clientX, y: e.clientY, r: 0 });
+  for (let i = 0; i < 50; i++) { const a = rnd(6.28), s = rnd(1, 6); sparks.push({ x: e.clientX, y: e.clientY, vx: Math.cos(a) * s, vy: Math.sin(a) * s, l: 1.3, h: rnd(0, 60) }); }
+});
+addEventListener('pointerup', () => { drag = false; });
+cv.addEventListener('pointerleave', () => { mx = my = -999; });
+
+/* ---------- render ---------- */
+const D = 4, CR = 130, LIGHT = nrm([-.45, .6, -.65]), order = P.slice();
+function frame() {
+  T += .016;
+  if (!drag) vel += (.008 - vel) * .02;
+  ang += vel;
+  const S = Math.min(W, H * .92) * .3, tl = tilt + Math.sin(T * .5) * .06;
+  const ca = Math.cos(ang), sa = Math.sin(ang), ct = Math.cos(tl), st = Math.sin(tl);
+  ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, W, H);
+  const g = ctx.createRadialGradient(W/2, H*.45, 0, W/2, H*.45, S*2.2);
+  g.addColorStop(0, 'rgba(255,70,150,.16)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  for (const w of waves) w.r += 9;
+  for (let i = waves.length - 1; i >= 0; i--) if (waves[i].r > Math.max(W, H)) waves.splice(i, 1);
+
+  for (const p of P) {
+    const x1 = p.x*ca - p.z*sa, z1 = p.x*sa + p.z*ca, y = p.y + .05;
+    const y2 = y*ct - z1*st, z2 = y*st + z1*ct, s = D / (D + z2);
+    p.d = z2;
+    const bx = W/2 + x1*s*S, by = H*.46 - y2*s*S;
+    // cursor push + click shockwaves (spring physics in screen space)
+    let tx = 0, ty = 0, tg = 0;
+    const dx = bx + p.ox - mx, dy = by + p.oy - my, dist = Math.hypot(dx, dy);
+    if (dist < CR) { const f = Math.pow(1 - dist / CR, 2); tx = dx / (dist || 1) * f * 70; ty = dy / (dist || 1) * f * 70; tg = f; }
+    for (const w of waves) { const e = Math.abs(Math.hypot(bx - w.x, by - w.y) - w.r);
+      if (e < 40) { const f = 1 - e / 40, a = Math.atan2(by - w.y, bx - w.x); tx += Math.cos(a) * f * 45; ty += Math.sin(a) * f * 45; tg = Math.max(tg, f); } }
+    p.vx += (tx - p.ox) * .1; p.vy += (ty - p.oy) * .1; p.vx *= .78; p.vy *= .78;
+    p.ox += p.vx; p.oy += p.vy; p.g += (tg - p.g) * .2;
+    p.sx = bx + p.ox; p.sy = by + p.oy;
+    // lighting: rotate the normal with the bouquet, two-sided diffuse + specular
+    const n = p.n, nx = n[0]*ca - n[2]*sa, nz1 = n[0]*sa + n[2]*ca, ny = n[1]*ct - nz1*st, nz = n[1]*st + nz1*ct;
+    const dif = Math.abs(nx*LIGHT[0] + ny*LIGHT[1] + nz*LIGHT[2]), near = Math.min(1, Math.max(0, 1 - (z2 + 1.9) / 3.8));
+    const tw = .94 + .06 * Math.sin(T * 3 + p.ph);
+    p.col = `hsl(${(p.h + p.g * 40) | 0} ${p.s | 0}% ${Math.min(96, p.l * (.45 + .85 * dif) * (.62 + .38 * near) * tw + Math.pow(dif, 10) * 22 + p.g * 40) | 0}%)`;
+    p.px = Math.max(1.8, S * .0105 * s * p.sz * (1 + p.g * 1.4));
+  }
+  order.sort((a, b) => b.d - a.d);                                // far -> near: real occlusion
+  for (const p of order) { ctx.fillStyle = p.col; ctx.fillRect(p.sx - p.px / 2, p.sy - p.px / 2, p.px, p.px); }
+
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = sparks.length - 1; i >= 0; i--) { const q = sparks[i]; q.x += q.vx; q.y += q.vy; q.vy += .04; q.l -= .02;
+    if (q.l <= 0) { sparks.splice(i, 1); continue; }
+    ctx.fillStyle = `hsla(${q.h},100%,70%,${Math.min(1, q.l)})`; ctx.beginPath(); ctx.arc(q.x, q.y, 1 + q.l * 2, 0, 6.283); ctx.fill(); }
+  if (mx > -900) {
+    const gl = ctx.createRadialGradient(mx, my, 0, mx, my, CR); gl.addColorStop(0, 'rgba(255,150,210,.16)'); gl.addColorStop(1, 'rgba(255,150,210,0)');
+    ctx.fillStyle = gl; ctx.fillRect(mx - CR, my - CR, CR * 2, CR * 2);
+    ctx.strokeStyle = 'rgba(255,200,230,.75)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(mx, my, 8 + Math.sin(T * 6) * 2, 0, 6.283); ctx.stroke();
+  }
+  requestAnimationFrame(frame);
+}
+frame();
+})();
+</script>
+</body>
+</html>
