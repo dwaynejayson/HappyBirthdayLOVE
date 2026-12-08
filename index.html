@@ -186,7 +186,7 @@ for (const s of [-1, 1]) for (let i = 0; i < 50; i++) { const th = rnd(6.283);
     if (!a.paused) { a.pause(); b.classList.remove('on'); lbl.textContent = name; return; }
     a.play().then(() => { b.classList.add('on'); lbl.textContent = name + ' (playing)'; })
       .catch(err => { if (err && err.name === 'NotAllowedError') return;
-        lbl.textContent = 'audio file not found'; setTimeout(() => { lbl.textContent = name; }, 2500); });   // no song.mp3 next to this file -> open the song instead
+        lbl.textContent = 'audio file not found'; setTimeout(() => { lbl.textContent = name; }, 2500); });
   });
 })();
 
