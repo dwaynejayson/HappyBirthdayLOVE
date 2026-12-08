@@ -180,13 +180,13 @@ for (const s of [-1, 1]) for (let i = 0; i < 50; i++) { const th = rnd(6.283);
 
 /* ---------- music ---------- */
 (() => {
-  const b = document.getElementById('mus'), a = document.getElementById('aud'), lbl = b.querySelector('span');
-  const link = 'https://www.youtube.com/results?search_query=' + encodeURIComponent('Sining Dionela Jay R');
+  const b = document.getElementById('mus'), a = document.getElementById('aud'), lbl = b.querySelector('span'), name = lbl.textContent;
   b.addEventListener('pointerdown', e => e.stopPropagation());
   b.addEventListener('click', () => {
-    if (!a.paused) { a.pause(); b.classList.remove('on'); lbl.textContent = 'Sining — Dionela'; return; }
-    a.play().then(() => { b.classList.add('on'); lbl.textContent = 'Sining — Dionela (playing)'; })
-      .catch(() => { window.open(link, '_blank', 'noopener'); });   // no song.mp3 next to this file -> open the song instead
+    if (!a.paused) { a.pause(); b.classList.remove('on'); lbl.textContent = name; return; }
+    a.play().then(() => { b.classList.add('on'); lbl.textContent = name + ' (playing)'; })
+      .catch(err => { if (err && err.name === 'NotAllowedError') return;
+        lbl.textContent = 'audio file not found'; setTimeout(() => { lbl.textContent = name; }, 2500); });   // no song.mp3 next to this file -> open the song instead
   });
 })();
 
