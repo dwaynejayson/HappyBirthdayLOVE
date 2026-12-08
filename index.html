@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<!--
+  Para kay Renzcel
+  3D point-cloud bouquet: depth-sorted, per-petal lighting, cursor interaction.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>for you, Renzcel</title>
+<style>
+:root{--bg1:#2b0d3d;--bg2:#06020b;--ink:#ffe3f1;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;background:var(--bg2);overflow:hidden}
+body{background:radial-gradient(ellipse at 50% 40%,var(--bg1),var(--bg2) 72%);color:var(--ink);touch-action:none;font-family:'Palatino Linotype',Palatino,Georgia,serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;cursor:none}
+.t{position:fixed;left:0;right:0;bottom:calc(26px + env(safe-area-inset-bottom,0px));text-align:center;pointer-events:none}
+.t b{display:block;font-size:clamp(26px,5vw,44px);font-weight:400;font-style:italic;letter-spacing:.05em;text-shadow:0 0 22px #ff4f9a,0 0 3px #fff4}
+.t small{display:block;margin-top:6px;opacity:.5;font-size:12px;letter-spacing:.06em}
+.m{position:fixed;top:calc(16px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:10px;padding:9px 18px;border-radius:999px;border:1px solid #ffc8e2aa;background:#2b0d3dcc;color:var(--ink);font:italic 14px 'Palatino Linotype',Palatino,Georgia,serif;letter-spacing:.04em;cursor:pointer;box-shadow:0 0 18px #ff4f9a55;touch-action:manipulation}
+.m i{font-style:normal;display:inline-block}
+.m.on i{animation:bob 1s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-3px) rotate(-12deg)}}
+/* ---------- letter ---------- */
+.eb{position:fixed;left:0;right:0;margin:0 auto;width:max-content;bottom:calc(112px + env(safe-area-inset-bottom,0px));z-index:3;display:flex;flex-direction:column;align-items:center;gap:8px;background:none;border:0;color:var(--ink);font:italic 14px 'Palatino Linotype',Palatino,Georgia,serif;letter-spacing:.04em;cursor:pointer;touch-action:manipulation;animation:fl 2.4s ease-in-out infinite;text-shadow:0 0 12px #ff4f9a}
+@keyframes fl{50%{transform:translateY(-6px)}}
+.mini{position:relative;width:68px;height:46px;border-radius:5px;background:linear-gradient(135deg,#ffb3d4,#e0558f);box-shadow:0 0 26px #ff4f9acc}
+.mini:before{content:"";position:absolute;inset:0 0 auto 0;height:58%;background:#f06aa0;clip-path:polygon(0 0,100% 0,50% 100%);border-radius:5px 5px 0 0}
+.mini:after{content:"❤";position:absolute;left:50%;top:50%;transform:translate(-50%,-30%);font-size:16px;color:#fff;animation:bt 1.2s ease-in-out infinite}
+@keyframes bt{50%{transform:translate(-50%,-30%) scale(1.3)}}
+.ov{position:fixed;inset:0;z-index:4;display:grid;place-items:center;padding:64px 10px 14px;background:rgba(10,3,18,.86);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);opacity:0;visibility:hidden;transition:opacity .5s,visibility .5s;touch-action:none;overflow:hidden}
+.ov.show{opacity:1;visibility:visible}
+.ht{position:absolute;bottom:-30px;pointer-events:none;opacity:0;color:#ff6fae;animation:rise linear infinite}
+@keyframes rise{10%{opacity:.8}100%{transform:translateY(-115vh) rotate(35deg);opacity:0}}
+.stg{grid-area:1/1;display:flex;flex-direction:column;align-items:center;gap:34px;transition:opacity .8s,transform .8s}
+.stg.out{opacity:0;transform:scale(.8) translateY(30px);pointer-events:none}
+.env{--w:min(80vw,360px);position:relative;width:var(--w);height:calc(var(--w)*.68);perspective:900px;cursor:pointer;filter:drop-shadow(0 12px 40px #ff4f9a77);margin-top:70px;animation:fl 3s ease-in-out infinite}
+.env.open{animation:none}
+.env>*{position:absolute}
+.eb1{inset:0;background:#b53a74;border-radius:6px;z-index:1}
+.pp{inset:8% 6%;z-index:2;background:repeating-linear-gradient(#fff8f0 0 17px,#f5dfe6 17px 18px);border-radius:4px;transition:transform 1s cubic-bezier(.3,.7,.3,1) .7s}
+.env.open .pp{transform:translateY(-62%)}
+.fr{inset:0;z-index:3;background:linear-gradient(135deg,#ff9cc6,#e0558f);clip-path:polygon(0 0,50% 54%,100% 0,100% 100%,0 100%);border-radius:6px}
+.fl{left:0;right:0;top:0;height:54%;z-index:4;background:linear-gradient(#f06aa0,#d94a86);clip-path:polygon(0 0,100% 0,50% 100%);transform-origin:top;transition:transform .7s ease,z-index 0s .35s;border-radius:6px 6px 0 0}
+.env.open .fl{transform:rotateX(180deg);z-index:1}
+.sl{left:50%;top:54%;width:46px;height:46px;margin:-23px 0 0 -23px;z-index:5;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff6b8f,#b3153f);display:grid;place-items:center;color:#fff;font-size:20px;box-shadow:0 3px 10px #0006;transition:opacity .4s,transform .4s}
+.env.open .sl{opacity:0;transform:scale(.3)}
+.hint{font:italic 14px 'Palatino Linotype',Palatino,Georgia,serif;opacity:.75;letter-spacing:.05em;transition:opacity .4s;animation:fl 2.4s ease-in-out infinite}
+.hint.x{opacity:0}
+.lt{grid-area:1/1;display:flex;flex-direction:column;width:min(94vw,580px);max-height:calc(100vh - 82px);max-height:calc(100dvh - 82px);background:#fff7ee linear-gradient(#fffaf4,#fdeee6);color:#4a2236;border-radius:14px;box-shadow:0 0 60px #ff4f9a88,0 20px 60px #0008;opacity:0;transform:translateY(50px) scale(.9);pointer-events:none;transition:opacity .9s,transform .9s cubic-bezier(.2,.8,.2,1);font-family:'Palatino Linotype',Palatino,Georgia,serif}
+.lt.in{opacity:1;transform:none;pointer-events:auto}
+.sc{overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;padding:26px clamp(18px,5vw,34px) 6px}
+.hd{text-align:center;font-style:italic;font-size:clamp(22px,6vw,30px);color:#c2336f;margin:0 0 16px}
+.sc p{margin:0 0 1.05em;font-size:clamp(15px,4.1vw,17.5px);line-height:1.75;opacity:0;transform:translateY(12px)}
+.lt.in .sc p,.lt.in .hd{animation:pi .8s forwards;animation-delay:calc(var(--i,0)*.4s + .8s)}
+.hd{opacity:0}
+@keyframes pi{to{opacity:1;transform:none}}
+.sc p.end{text-align:center;font-weight:700;color:#c2336f}
+.cl{flex:none;margin:8px auto 16px;padding:10px 22px;border-radius:999px;border:1px solid #e0558f;background:#fff;color:#c2336f;font:italic 15px 'Palatino Linotype',Palatino,Georgia,serif;cursor:pointer;touch-action:manipulation}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<button class="m" id="mus" type="button"><i>♪</i><span>Sining — Dionela</span></button>
+<audio id="aud" src="Dionela - sining (Lyrics) ft. Jay R.mp3" loop preload="none"></audio>
+<button class="eb" id="eb" type="button"><span class="mini"></span><span>a letter for you ❤</span></button>
+<div class="ov" id="ov" aria-hidden="true">
+  <div class="stg" id="stg">
+    <div class="env" id="env" role="button" tabindex="0" aria-label="Open the letter">
+      <div class="eb1"></div><div class="pp"></div><div class="fr"></div><div class="fl"></div><div class="sl">❤</div>
+    </div>
+    <div class="hint" id="hint">tap the envelope to open it</div>
+  </div>
+  <div class="lt" id="lt">
+    <div class="sc">
+      <div class="hd">For Renzcel ❤️</div>
+      <p style="--i:1">Hi, love! Happy birthday to my favorite person! ❤️</p>
+      <p style="--i:2">First of all, I just want to say thank you for everything. Thank you sa lahat ng memories, sa haba-habang journey na pinagsamahan natin, and for staying with me through everything. Kahit minsan para na tayong aso't pusa sa kakakulitan at kakahabulan ng tampuhan, I'm still grateful na ikaw yung kasama ko sa journey na 'to. Thank you for always supporting me, for helping me whenever I need you, and for loving me even on days na hindi ako madaling intindihin. I appreciate you more than words can ever explain, love.</p>
+      <p style="--i:3">I also want to say sorry sa lahat ng times na nag-aaway tayo, sa mga misunderstandings natin, and especially sa mga pagkakataong ako mismo yung dahilan kung bakit ka nasasaktan or nalulungkot. I'm sorry for all my mistakes, love. I know na hindi ako perfect, and I know na may mga times na hindi ako naging the best boyfriend for you, but please know na I'm always willing to learn, change, and become a better person for you and for us.</p>
+      <p style="--i:4">And love, sorry rin kung wala man akong maibigay na special gift sa birthday mo ngayon. Napakamalas talaga ng boyfriend mo, nawalan pa ng pera HAHAHAHA. 😭 But seriously, I'm sorry kung ito lang muna ang kaya kong ibigay sa'yo ngayon. I may not have something expensive to offer, but I hope you know na every word in this letter comes straight from my heart. If only I could give you everything you deserve, I would. You deserve all the beautiful things in this world, love.</p>
+      <p style="--i:5">But I promise you, babawi ako. Not just with gifts, but with all the love, care, effort, and happiness that you deserve. I want to make more beautiful memories with you, experience more things together, and be there for you through your best and worst days. I want to keep choosing you, even on days when things aren't easy. And I hope that no matter how many ups and downs we go through, we'll always find our way back to each other.</p>
+      <p style="--i:6">Always remember this, love: I love you so, so much. More than you could ever imagine. I'm so lucky and grateful to have you in my life, and if there's one thing I'm certain about, it's that I want to keep loving you for the rest of my life. I don't just want to be part of your happiest moments; I also want to be the person you can lean on whenever life gets difficult. I want to grow with you, laugh with you, annoy you, make you smile, and love you more with every passing day.</p>
+      <p style="--i:7">On your special day, I wish you nothing but genuine happiness, good health, peace of mind, and endless blessings. I hope all your dreams and wishes come true, because you deserve every bit of happiness this world has to offer. Never forget to take care of yourself, okay? I want to see you achieve everything you've been dreaming of, and I hope I'll still be right there beside you, cheering you on every step of the way.</p>
+      <p style="--i:8"><b>Once again, HAPPY BIRTHDAY, MY LOVE!!! ❤️</b></p>
+      <p style="--i:9">Enjoy your special day, baby. I hope I can make you feel how special and loved you are, not just today, but every single day. Thank you for being you, and thank you for being my girl.</p>
+      <p style="--i:10">I love you endlessly, my love. Always remember that you're my favorite person, my greatest blessing, and the one I want to keep choosing over and over again.</p>
+      <p class="end" style="--i:11">MWUAHHHHHH!!! 😘❤️<br>I LOVE YOU SO MUCH, BABYYYYY!!!</p>
+    </div>
+    <button class="cl" id="cl" type="button">close the letter ❤</button>
+  </div>
+</div>
+<div class="t"><b>for you, Renzcel</b><small>move your mouse · drag to rotate · click to burst</small></div>
+<script>
+(() => {
+'use strict';
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W, H;
+const resize = () => { const d = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+  cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); };
+addEventListener('resize', resize); resize();
+
+/* ---------- vector helpers ---------- */
+const rnd = (a, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
+const nrm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0]/l, v[1]/l, v[2]/l]; };
+const crs = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+const mad = (p, d, k) => [p[0]+d[0]*k, p[1]+d[1]*k, p[2]+d[2]*k];
+const comb = (...t) => t.reduce((o, [v, k]) => [o[0]+v[0]*k, o[1]+v[1]*k, o[2]+v[2]*k], [0, 0, 0]);
+const basis = a => { const h = Math.abs(a[1]) < .9 ? [0,1,0] : [1,0,0], u = nrm(crs(h, a)); return [u, crs(a, u)]; };
+
+/* ---------- geometry: every point carries colour + surface normal ---------- */
+const P = [];
+const add = (p, h, s, l, n, sz = 1) => P.push({
+  x: p[0], y: p[1], z: p[2], h, s, l, sz,
+  n: n || nrm([p[0], 0, p[2]]),
+  ph: rnd(6.28), ox: 0, oy: 0, vx: 0, vy: 0, g: 0, sx: 0, sy: 0, d: 0, px: 0, py: 0, pz: 0 });
+
+// [petals, opening angle(deg), length, width, curl, cup] per layer, inner -> outer
+const KINDS = {
+  rose:  { R: .30, B: 260, L: [[3,10,.5,.38,-.15,1],[4,20,.65,.42,-.1,1],[5,32,.8,.46,0,.9],[6,45,.95,.5,.2,.8],[7,58,1.1,.52,.45,.7]] },
+  tulip: { R: .27, B: 330, L: [[3,8,1.8,.55,.5,1],[3,14,1.9,.6,.55,1]] },
+  daisy: { R: .38, B: 170, L: [[16,78,1,.16,-.25,.2],[16,68,.95,.15,-.2,.2]] },
+  peony: { R: .32, B: 240, L: [[8,25,.7,.3,.1,.8],[10,45,.9,.35,.3,.7],[12,65,1.05,.37,.5,.6]] }
+};
+
+function flower(c, a, hue, kind) {
+  const [u, v] = basis(a), K = KINDS[kind];
+  let off = rnd(6.28);
+  for (const [cnt, ph, lf, wf, cv, cp] of K.L) {
+    const len = K.R * lf, wid = K.R * wf; off += rnd(.4, 1.2);
+    for (let i = 0; i < cnt; i++) {
+      const az = off + i * 6.283 / cnt + rnd(-.12, .12);
+      const e = comb([u, Math.cos(az)], [v, Math.sin(az)]), f = crs(a, e), p0 = ph * Math.PI / 180 + rnd(-.06, .06);
+      for (let j = 0, n = Math.round(K.B / cnt); j < n; j++) {
+        const s = Math.sqrt(Math.random()), w = rnd(-1, 1), phi = p0 + cv * s;
+        const wd = wid * Math.pow(Math.max(0, Math.sin(Math.PI * s * .92 + .25)), .8);
+        const rr = len * s * Math.sin(phi) - cp * w * w * wd * .3, hh = len * s * Math.cos(phi) + cp * w * w * wd * .5;
+        // surface tangents -> normal (this is what makes shading rotate with the flower)
+        const ts = comb([e, len * (Math.sin(phi) + s * cv * Math.cos(phi))], [a, len * (Math.cos(phi) - s * cv * Math.sin(phi))]);
+        const tw = comb([f, wd], [e, -.6 * cp * w * wd], [a, cp * w * wd]);
+        const edge = Math.abs(w) > .88;
+        add(comb([c, 1], [a, hh], [e, rr], [f, w * wd]), hue + rnd(-6, 6) + s * 8, edge ? 95 : 85,
+            24 + 36 * s + (edge ? 8 : 0), nrm(crs(ts, tw)), 1.15);
+      }
+    }
+  }
+  if (kind === 'daisy') for (let i = 0; i < 170; i++) {            // sunflower-style seed head
+    const r = K.R * .3 * Math.sqrt(i / 170), th = i * 2.4, hh = .05 + .07 * (1 - r / (K.R * .3));
+    add(comb([c, 1], [u, Math.cos(th) * r], [v, Math.sin(th) * r], [a, hh]), 26 + rnd(-6, 6), 85, 20 + rnd(14), a);
+  }
+}
+
+const NECK = [0, -1.2, 0], N = 12, GOLD = Math.PI * (3 - Math.sqrt(5));
+const HUES = [345, 0, 285, 48, 25, 330, 350, 300, 48, 10, 320, 340], ORDER = ['rose', 'peony', 'tulip', 'daisy'];
+for (let i = 0; i < N; i++) {
+  const el = 52 * Math.sqrt(i / (N - 1)) * Math.PI / 180, az = i * GOLD;
+  const d = [Math.sin(el) * Math.cos(az), Math.cos(el), Math.sin(el) * Math.sin(az)];
+  const c = mad(NECK, d, rnd(1.75, 2.0));
+  flower(c, d, HUES[i], ORDER[i % 4]);
+  for (let k = 0; k < 46; k++) {                                  // stem
+    const t = k / 45, p = [c[0] + (NECK[0]-c[0]) * t, c[1] + (NECK[1]-c[1]) * t, c[2] + (NECK[2]-c[2]) * t];
+    p[0] += Math.sin(t * 3.14) * .05 * Math.sin(i); add(p, 125, 60, 30);
+  }
+  for (const bt of [.5, .7]) {                                    // leaves
+    const bp = [c[0] + (NECK[0]-c[0]) * bt, c[1] + (NECK[1]-c[1]) * bt, c[2] + (NECK[2]-c[2]) * bt];
+    const a2 = az + (bt > .6 ? 1.2 : -1.2), side = nrm([Math.cos(a2), .5, Math.sin(a2)]), perp = nrm(crs(side, d)), ln = crs(side, perp);
+    for (let k = 0; k < 44; k++) { const t = Math.random(), w = Math.sin(t * Math.PI) * .12 * rnd(-1, 1);
+      add(mad(mad(bp, side, t * .55), perp, w), [110, 130, 145][k % 3], 65, 24 + 24 * t, ln, 1.1); }
+  }
+}
+for (let i = 0; i < 40; i++) {                                    // baby's breath
+  const el = rnd(.15, .95), az = rnd(6.28), d = [Math.sin(el)*Math.cos(az), Math.cos(el), Math.sin(el)*Math.sin(az)], c = mad(NECK, d, rnd(1.6, 2.2));
+  for (let k = 0; k < 5; k++) add([c[0]+rnd(-.05,.05), c[1]+rnd(-.05,.05), c[2]+rnd(-.05,.05)], 0, 0, 92, null, .7);
+}
+for (let i = 0; i < 1100; i++) {                                  // wrapping paper
+  const y = rnd(-1.2, -.1), t = (y + 1.2) / 1.1, th = rnd(6.283), r = (.05 + .62 * t) * (1 + .08 * Math.sin(7 * th));
+  add([Math.cos(th) * r, y, Math.sin(th) * r], 335 + rnd(-8, 8), 70, 38 + 22 * Math.abs(Math.sin(th * 3)), null, 1.2);
+}
+for (let i = 0; i < 130; i++) { const th = rnd(6.283); add([Math.cos(th) * .44, -.55 + rnd(-.02, .02), Math.sin(th) * .44], 45, 90, 58); }
+for (const s of [-1, 1]) for (let i = 0; i < 50; i++) { const th = rnd(6.283);
+  add([s * (.17 + .12 * Math.cos(th)), -.55 + .1 * Math.sin(th), .46 + rnd(-.02, .02)], 45, 90, 60, [0, 0, -1]); }
+
+/* ---------- music ---------- */
+(() => {
+  const b = document.getElementById('mus'), a = document.getElementById('aud'), lbl = b.querySelector('span');
+  const link = 'https://www.youtube.com/results?search_query=' + encodeURIComponent('Sining Dionela Jay R');
+  b.addEventListener('pointerdown', e => e.stopPropagation());
+  b.addEventListener('click', () => {
+    if (!a.paused) { a.pause(); b.classList.remove('on'); lbl.textContent = 'Sining — Dionela'; return; }
+    a.play().then(() => { b.classList.add('on'); lbl.textContent = 'Sining — Dionela (playing)'; })
+      .catch(() => { window.open(link, '_blank', 'noopener'); });   // no song.mp3 next to this file -> open the song instead
+  });
+})();
+
+/* ---------- interaction ---------- */
+let ang = 0, tilt = .24, vel = .008, drag = false, lx = 0, mx = -999, my = -999, T = 0;
+const sparks = [], waves = [];
+cv.addEventListener('pointermove', e => {
+  if (drag) { vel = (e.clientX - lx) * .0012; ang += (e.clientX - lx) * .006; }
+  lx = e.clientX;
+  const n = Math.min(4, 1 + (Math.hypot(e.clientX - mx, e.clientY - my) / 14 | 0));
+  if (mx > -900) for (let i = 0; i < n; i++) sparks.push({ x: e.clientX, y: e.clientY, vx: rnd(-1, 1), vy: rnd(-1.6, .2), l: 1, h: rnd(300, 360) });
+  mx = e.clientX; my = e.clientY;
+});
+cv.addEventListener('pointerdown', e => {
+  drag = true; lx = mx = e.clientX; my = e.clientY; waves.push({ x: e.clientX, y: e.clientY, r: 0 });
+  for (let i = 0; i < 50; i++) { const a = rnd(6.28), s = rnd(1, 6); sparks.push({ x: e.clientX, y: e.clientY, vx: Math.cos(a) * s, vy: Math.sin(a) * s, l: 1.3, h: rnd(0, 60) }); }
+});
+addEventListener('pointerup', () => { drag = false; });
+cv.addEventListener('pointerleave', () => { mx = my = -999; });
+
+/* ---------- render ---------- */
+const D = 4, CR = 130, LIGHT = nrm([-.45, .6, -.65]), order = P.slice();
+function frame() {
+  T += .016;
+  if (!drag) vel += (.008 - vel) * .02;
+  ang += vel;
+  const S = Math.min(W, H * .92) * .3, tl = tilt + Math.sin(T * .5) * .06;
+  const ca = Math.cos(ang), sa = Math.sin(ang), ct = Math.cos(tl), st = Math.sin(tl);
+  ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, W, H);
+  const g = ctx.createRadialGradient(W/2, H*.45, 0, W/2, H*.45, S*2.2);
+  g.addColorStop(0, 'rgba(255,70,150,.16)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  for (const w of waves) w.r += 9;
+  for (let i = waves.length - 1; i >= 0; i--) if (waves[i].r > Math.max(W, H)) waves.splice(i, 1);
+
+  for (const p of P) {
+    const x1 = p.x*ca - p.z*sa, z1 = p.x*sa + p.z*ca, y = p.y + .05;
+    const y2 = y*ct - z1*st, z2 = y*st + z1*ct, s = D / (D + z2);
+    p.d = z2;
+    const bx = W/2 + x1*s*S, by = H*.46 - y2*s*S;
+    // cursor push + click shockwaves (spring physics in screen space)
+    let tx = 0, ty = 0, tg = 0;
+    const dx = bx + p.ox - mx, dy = by + p.oy - my, dist = Math.hypot(dx, dy);
+    if (dist < CR) { const f = Math.pow(1 - dist / CR, 2); tx = dx / (dist || 1) * f * 70; ty = dy / (dist || 1) * f * 70; tg = f; }
+    for (const w of waves) { const e = Math.abs(Math.hypot(bx - w.x, by - w.y) - w.r);
+      if (e < 40) { const f = 1 - e / 40, a = Math.atan2(by - w.y, bx - w.x); tx += Math.cos(a) * f * 45; ty += Math.sin(a) * f * 45; tg = Math.max(tg, f); } }
+    p.vx += (tx - p.ox) * .1; p.vy += (ty - p.oy) * .1; p.vx *= .78; p.vy *= .78;
+    p.ox += p.vx; p.oy += p.vy; p.g += (tg - p.g) * .2;
+    p.sx = bx + p.ox; p.sy = by + p.oy;
+    // lighting: rotate the normal with the bouquet, two-sided diffuse + specular
+    const n = p.n, nx = n[0]*ca - n[2]*sa, nz1 = n[0]*sa + n[2]*ca, ny = n[1]*ct - nz1*st, nz = n[1]*st + nz1*ct;
+    const dif = Math.abs(nx*LIGHT[0] + ny*LIGHT[1] + nz*LIGHT[2]), near = Math.min(1, Math.max(0, 1 - (z2 + 1.9) / 3.8));
+    const tw = .94 + .06 * Math.sin(T * 3 + p.ph);
+    p.col = `hsl(${(p.h + p.g * 40) | 0} ${p.s | 0}% ${Math.min(96, p.l * (.45 + .85 * dif) * (.62 + .38 * near) * tw + Math.pow(dif, 10) * 22 + p.g * 40) | 0}%)`;
+    p.px = Math.max(1.8, S * .0105 * s * p.sz * (1 + p.g * 1.4));
+  }
+  order.sort((a, b) => b.d - a.d);                                // far -> near: real occlusion
+  for (const p of order) { ctx.fillStyle = p.col; ctx.fillRect(p.sx - p.px / 2, p.sy - p.px / 2, p.px, p.px); }
+
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = sparks.length - 1; i >= 0; i--) { const q = sparks[i]; q.x += q.vx; q.y += q.vy; q.vy += .04; q.l -= .02;
+    if (q.l <= 0) { sparks.splice(i, 1); continue; }
+    ctx.fillStyle = `hsla(${q.h},100%,70%,${Math.min(1, q.l)})`; ctx.beginPath(); ctx.arc(q.x, q.y, 1 + q.l * 2, 0, 6.283); ctx.fill(); }
+  if (mx > -900) {
+    const gl = ctx.createRadialGradient(mx, my, 0, mx, my, CR); gl.addColorStop(0, 'rgba(255,150,210,.16)'); gl.addColorStop(1, 'rgba(255,150,210,0)');
+    ctx.fillStyle = gl; ctx.fillRect(mx - CR, my - CR, CR * 2, CR * 2);
+    ctx.strokeStyle = 'rgba(255,200,230,.75)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(mx, my, 8 + Math.sin(T * 6) * 2, 0, 6.283); ctx.stroke();
+  }
+  requestAnimationFrame(frame);
+}
+frame();
+})();
+</script>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id), ov = $('ov'), env = $('env'), stg = $('stg'), lt = $('lt'), hint = $('hint'), tm = [];
+for (let i = 0; i < 16; i++) { const h = document.createElement('span'); h.className = 'ht'; h.textContent = '❤';
+  h.style.cssText = `left:${Math.random()*100}%;font-size:${10+Math.random()*16}px;animation-duration:${7+Math.random()*7}s;animation-delay:${-Math.random()*10}s`;
+  ov.prepend(h); }
+const later = (f, t) => tm.push(setTimeout(f, t));
+const clear = () => { tm.forEach(clearTimeout); tm.length = 0; };
+const openOv = () => { clear(); env.classList.remove('open'); stg.classList.remove('out'); lt.classList.remove('in'); hint.classList.remove('x');
+  ov.classList.add('show'); ov.setAttribute('aria-hidden', 'false'); };
+const openEnv = () => { if (env.classList.contains('open')) return; env.classList.add('open'); hint.classList.add('x');
+  later(() => stg.classList.add('out'), 2000);
+  later(() => { lt.classList.add('in'); lt.querySelector('.sc').scrollTop = 0; }, 2400); };
+const closeOv = () => { clear(); lt.classList.remove('in'); later(() => { ov.classList.remove('show'); ov.setAttribute('aria-hidden', 'true'); }, 500); };
+$('eb').addEventListener('click', openOv);
+env.addEventListener('click', openEnv);
+env.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openEnv(); } });
+$('cl').addEventListener('click', closeOv);
+addEventListener('keydown', e => { if (e.key === 'Escape' && ov.classList.contains('show')) closeOv(); });
+})();
+</script>
+</body>
+</html>
